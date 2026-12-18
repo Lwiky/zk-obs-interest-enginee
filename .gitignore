@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+
+# Java / Maven
+backend/target/
+*.class
+
+# Local H2 data
+backend/data/
+*.mv.db
+*.trace.db
+
+# Node / Vite
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+*.log
+
+# Playwright / E2E
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+e2e/evidence/
+
+# IDE
+.idea/
+.vscode/

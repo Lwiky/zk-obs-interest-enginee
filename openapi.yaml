@@ -1,0 +1,416 @@
+openapi: 3.1.0
+info:
+  title: HSBC OBS Credit Interest API
+  version: 1.0.0
+  description: Deterministic credit interest calculation, adjustments, capitalization, and reconciliation API.
+servers:
+  - url: http://localhost:8090/api/v1/interest
+tags:
+  - name: Health
+  - name: Calculations
+  - name: Adjustments
+  - name: Capitalizations
+  - name: ReferenceData
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      responses:
+        '200':
+          description: Service is available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /calculations:
+    post:
+      tags: [Calculations]
+      operationId: calculateInterest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculationRequest'
+      responses:
+        '201':
+          description: New calculation persisted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResponse'
+        '200':
+          description: Idempotent replay of an existing calculation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /calculations/{calculationId}:
+    get:
+      tags: [Calculations]
+      operationId: getCalculation
+      parameters:
+        - name: calculationId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Calculation detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+  /accounts/{accountId}/accruals:
+    get:
+      tags: [Calculations]
+      operationId: listAccruals
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Daily accrual records.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DailyAccrualResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+  /adjustments:
+    post:
+      tags: [Adjustments]
+      operationId: createAdjustment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustmentRequest'
+      responses:
+        '201':
+          description: Adjustment persisted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentResponse'
+        '200':
+          description: Idempotent replay of existing adjustment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /capitalizations:
+    post:
+      tags: [Capitalizations]
+      operationId: createCapitalization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CapitalizationRequest'
+      responses:
+        '201':
+          description: Capitalization posting instruction persisted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapitalizationResponse'
+        '200':
+          description: Idempotent replay of existing capitalization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapitalizationResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /accounts/{accountId}/reconciliation:
+    get:
+      tags: [Calculations]
+      operationId: getReconciliation
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current reconciliation proof.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+  /schemes:
+    get:
+      tags: [ReferenceData]
+      operationId: listSchemes
+      responses:
+        '200':
+          description: Active scheme definitions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SchemeResponse'
+  /market-rates:
+    get:
+      tags: [ReferenceData]
+      operationId: listMarketRates
+      parameters:
+        - name: fixingDate
+          in: query
+          required: false
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Market rate fixings.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MarketRateResponse'
+components:
+  responses:
+    BadRequest:
+      description: Validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: Idempotency or persistence conflict.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    UnprocessableEntity:
+      description: Domain exception or reconciliation mismatch.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: UP
+    CalculationRequest:
+      type: object
+      required:
+        - accountId
+        - currency
+        - calculationDate
+        - nextProcessingDate
+        - dayEndLedgerBalance
+        - totalRelationshipBalance
+        - openingAccruedInterest
+        - isStaff
+        - nciExemption
+      properties:
+        accountId: { type: string, example: ACC-001 }
+        currency: { type: string, minLength: 3, maxLength: 3, example: HKD }
+        calculationDate: { type: string, format: date, example: '2001-02-03' }
+        nextProcessingDate: { type: string, format: date, example: '2001-02-05' }
+        dayEndLedgerBalance: { type: string, pattern: '^-?\\d+(\\.\\d{1,2})?$', example: '450000.00' }
+        totalRelationshipBalance: { type: string, pattern: '^-?\\d+(\\.\\d{1,2})?$', example: '450000.00' }
+        openingAccruedInterest: { type: string, pattern: '^-?\\d+(\\.\\d{1,5})?$', example: '1000.00000' }
+        isStaff: { type: boolean, example: false }
+        nciExemption: { type: boolean, example: false }
+        productCode: { type: string, example: AVA }
+        customerGroup: { type: string, example: RETAIL }
+        idempotencyKey: { type: string, maxLength: 64, example: TC-001 }
+        intervalChanges:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntervalChange'
+    IntervalChange:
+      type: object
+      required: [effectiveDate]
+      properties:
+        effectiveDate: { type: string, format: date }
+        annualRate: { type: string, description: Decimal annual rate fraction, example: '0.05' }
+        balance: { type: string, example: '100000.00' }
+    CalculationResponse:
+      type: object
+      required:
+        - accountId
+        - calculationDate
+        - resolvedSchemeId
+        - dayCountMethod
+        - daysInYear
+        - elapsedDays
+        - tierMethod
+        - calcMode
+        - appliedRate
+        - dailyRateFactor
+        - rawCalculatedAmount
+        - dailyAccrualStored
+        - displayAmount
+        - interestType
+        - reconciliationStatus
+        - tierSlices
+        - intervalBreakdowns
+      properties:
+        id: { type: string }
+        accountId: { type: string }
+        calculationDate: { type: string, format: date }
+        resolvedSchemeId: { type: string, example: SCH-HKD-STD-01 }
+        dayCountMethod: { type: string, enum: [A, B, C, E] }
+        daysInYear: { type: integer, enum: [360, 365, 366] }
+        elapsedDays: { type: integer, minimum: 0 }
+        tierMethod: { type: string, enum: [STRAIGHT, MULTI_STEP] }
+        calcMode: { type: string, enum: [SIMPLE, COMPOUND] }
+        appliedRate: { type: string, example: '0.070000' }
+        dailyRateFactor: { type: string, example: '0.00019178082191' }
+        rawCalculatedAmount: { type: string, example: '172.602739719000' }
+        dailyAccrualStored: { type: string, example: '172.60273' }
+        displayAmount: { type: string, example: '172.60' }
+        interestType: { type: string, enum: [CREDIT, NCI, NONE] }
+        reconciliationStatus: { type: string, enum: [BALANCED, MISMATCH, NOT_APPLICABLE] }
+        tierSlices:
+          type: array
+          items: { $ref: '#/components/schemas/TierSlice' }
+        intervalBreakdowns:
+          type: array
+          items: { $ref: '#/components/schemas/IntervalBreakdown' }
+        routingCode: { type: string, nullable: true, example: UNAUTHORIZED_OVERDRAFT_DETECTED }
+        duplicateReplay: { type: boolean, example: false }
+    TierSlice:
+      type: object
+      required: [tierIndex, lowerBound, upperBound, balance, annualRate, dailyRateFactor, accruedAmount]
+      properties:
+        tierIndex: { type: integer }
+        lowerBound: { type: string }
+        upperBound: { type: string }
+        balance: { type: string }
+        annualRate: { type: string }
+        dailyRateFactor: { type: string }
+        accruedAmount: { type: string }
+    IntervalBreakdown:
+      type: object
+      required: [startDate, endDate, days, annualRate, accruedAmount]
+      properties:
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        days: { type: integer }
+        annualRate: { type: string }
+        accruedAmount: { type: string }
+    DailyAccrualResponse:
+      type: object
+      properties:
+        accrualId: { type: string }
+        accountId: { type: string }
+        accrualDate: { type: string, format: date }
+        dayEndBalance: { type: string }
+        appliedRate: { type: string }
+        dailyFactor: { type: string }
+        accruedAmount: { type: string }
+        interestType: { type: string }
+        status: { type: string }
+    AdjustmentRequest:
+      type: object
+      required: [accountId, valueDate, postingDate, balanceDelta, annualRate, elapsedDays, dayCountMethod, reasonCode, idempotencyKey]
+      properties:
+        accountId: { type: string }
+        valueDate: { type: string, format: date }
+        postingDate: { type: string, format: date }
+        balanceDelta: { type: string, example: '50000.00' }
+        annualRate: { type: string, example: '0.05' }
+        elapsedDays: { type: integer, minimum: 1, example: 3 }
+        dayCountMethod: { type: string, enum: [A, B, C, E] }
+        reasonCode: { type: string, example: BACKDATED_DEPOSIT }
+        idempotencyKey: { type: string, maxLength: 64, example: TC-022 }
+    AdjustmentResponse:
+      type: object
+      required: [accountId, originalAccrual, revisedAccrual, deltaAmount, duplicateReplay]
+      properties:
+        adjustmentId: { type: string }
+        accountId: { type: string }
+        originalAccrual: { type: string }
+        revisedAccrual: { type: string }
+        deltaAmount: { type: string, example: '20.54794' }
+        duplicateReplay: { type: boolean }
+    CapitalizationRequest:
+      type: object
+      required: [accountId, periodStart, periodEnd, idempotencyKey]
+      properties:
+        accountId: { type: string }
+        periodStart: { type: string, format: date }
+        periodEnd: { type: string, format: date }
+        idempotencyKey: { type: string, maxLength: 64, example: TC-024 }
+    CapitalizationResponse:
+      type: object
+      required: [accountId, openingAccrual, dailyAccruals, adjustments, capitalizedAmount, closingAccrual, reconciliationStatus, duplicateReplay]
+      properties:
+        accountId: { type: string }
+        openingAccrual: { type: string }
+        dailyAccruals: { type: string }
+        adjustments: { type: string }
+        capitalizedAmount: { type: string }
+        closingAccrual: { type: string }
+        reconciliationStatus: { type: string, enum: [BALANCED, MISMATCH] }
+        duplicateReplay: { type: boolean }
+        postingInstructionId: { type: string }
+    ReconciliationResponse:
+      type: object
+      required: [accountId, openingAccrual, dailyAccruals, adjustments, capitalizedAmount, closingAccrual, reconciliationStatus]
+      properties:
+        accountId: { type: string }
+        openingAccrual: { type: string }
+        dailyAccruals: { type: string }
+        adjustments: { type: string }
+        capitalizedAmount: { type: string }
+        closingAccrual: { type: string }
+        reconciliationStatus: { type: string, enum: [BALANCED, MISMATCH] }
+    SchemeResponse:
+      type: object
+      properties:
+        schemeId: { type: string }
+        schemeName: { type: string }
+        calcMode: { type: string }
+        tierMethod: { type: string }
+        dayOption: { type: string }
+        baseRateCode: { type: string }
+        effectiveFrom: { type: string, format: date }
+        effectiveTo: { type: string, format: date, nullable: true }
+    MarketRateResponse:
+      type: object
+      properties:
+        rateCode: { type: string }
+        fixingDate: { type: string, format: date }
+        tenor: { type: string }
+        appliedRate: { type: string }
+        status: { type: string }
+        fallbackRateCode: { type: string, nullable: true }
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          type: array
+          items: { type: string }
